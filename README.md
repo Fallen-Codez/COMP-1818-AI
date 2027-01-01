@@ -20,8 +20,10 @@ web-app details.
 
 ## Host on GitHub Pages
 
-The `Deploy Crop Cluster Explorer` workflow exports the trained K-means
-artifacts as static model data and publishes the app to GitHub Pages when
-`main` or `web-app` is updated. In the repository's **Settings → Pages**,
-select **GitHub Actions** as the build and deployment source for the first
-deployment. The workflow run summary provides the Pages URL.
+The `Deploy Crop Cluster Explorer` workflow exports the trained models and
+actual cluster assignments, then builds a static site. In the repository's
+**Settings → Pages**, select **GitHub Actions** as the deployment source. The
+Pages environment must allow the branch being deployed; to publish the draft
+`web-app` branch, add it to the `github-pages` environment's allowed branches.
+Otherwise, merge the changes to the default branch. Once deployed, the site URL is
+https://fallen-codez.github.io/COMP-1818-AI/.

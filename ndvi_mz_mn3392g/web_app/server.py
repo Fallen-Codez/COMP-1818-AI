@@ -21,6 +21,15 @@ class ClusterExplorer:
     """Load the bundled K-means models and expose field summaries/predictions."""
 
     def __init__(self):
+        static_data = WEB_ROOT / "data" / "fields.json"
+        if not static_data.is_file():
+            if __package__:
+                from .build_static import build
+            else:
+                from build_static import build
+
+            build()
+
         try:
             import joblib
         except ImportError as exc:

@@ -10,7 +10,11 @@ from ndvi_mz_mn3392g.web_app.server import (
     create_handler,
     parse_features,
 )
-from ndvi_mz_mn3392g.web_app.build_static import build_field_data
+from ndvi_mz_mn3392g.web_app.build_static import (
+    PROJECT_ROOT,
+    build_field_data,
+    read_assignments,
+)
 
 
 class ThresholdModel:
@@ -75,21 +79,50 @@ class ClusterExplorerTests(unittest.TestCase):
 
     def test_static_export_preserves_trained_centers_and_scaler(self):
         rows = [
-            {"ndvi": 0.2, "ndmi": -0.1},
-            {"ndvi": 0.8, "ndmi": 0.2},
+            {"ndvi": 0.2, "ndmi": -0.1, "row": 2, "col": 4},
+            {"ndvi": 0.8, "ndmi": 0.2, "row": 3, "col": 5},
         ]
         data = build_field_data(
             rows,
+            [0, 1],
             {"model": ThresholdModel(), "scaler": ThresholdScaler()},
             "oat_107",
+            "kmeans",
             "tuned",
         )
 
         self.assertEqual(data["pixels"], 2)
         self.assertEqual([cluster["count"] for cluster in data["clusters"]], [1, 1])
         self.assertEqual(data["points"][1]["cluster"], 1)
-        self.assertEqual(data["centers"], ThresholdModel.cluster_centers_)
-        self.assertEqual(data["scaler"]["mean"], ThresholdScaler.mean_)
+        self.assertEqual(data["points"][1]["row"], 3)
+        self.assertEqual(data["prediction"]["centers"], ThresholdModel.cluster_centers_)
+        self.assertEqual(data["prediction"]["scaler"]["mean"], ThresholdScaler.mean_)
+
+    def test_other_algorithms_keep_saved_assignments_for_map_comparison(self):
+        rows = [
+            {"ndvi": 0.2, "ndmi": -0.1, "row": 2, "col": 4},
+            {"ndvi": 0.8, "ndmi": 0.2, "row": 3, "col": 5},
+        ]
+        data = build_field_data(
+            rows, [0, 1], None, "oat_107", "gmm", "baseline"
+        )
+
+        self.assertEqual(data["prediction"]["kind"], "comparison-only")
+        self.assertEqual([point["cluster"] for point in data["points"]], [0, 1])
+
+    def test_checked_in_assignments_include_before_and_after_for_each_model(self):
+        assignments = read_assignments(
+            PROJECT_ROOT / "outputs" / "oat_107" / "10_clustered_pixels.csv",
+            "oat_107",
+        )
+        for algorithm in ("kmeans", "fcm", "gmm"):
+            for stage, expected_zones in (("baseline", 4), ("tuned", 3)):
+                labels = [
+                    label for (model, _, _), label in assignments.items()
+                    if model == f"{algorithm}_{stage}"
+                ]
+                self.assertGreater(len(labels), 0)
+                self.assertEqual(set(labels), set(range(expected_zones)))
 
 
 class ExplorerHttpTests(unittest.TestCase):
