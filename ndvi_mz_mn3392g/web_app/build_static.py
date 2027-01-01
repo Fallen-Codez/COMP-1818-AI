@@ -10,6 +10,7 @@ WEB_ROOT = Path(__file__).resolve().parent
 FIELDS = ("oat_107", "oat_176")
 STAGES = ("baseline", "tuned")
 ALGORITHMS = ("kmeans", "fcm", "gmm")
+SCHEMA_VERSION = 1
 
 
 def to_lists(values):
@@ -113,7 +114,7 @@ def build():
             "project requirements before building."
         ) from exc
 
-    result = {}
+    result = {"schema_version": SCHEMA_VERSION}
     for field in FIELDS:
         rows = read_rows(
             PROJECT_ROOT / "data" / "gold_features" / f"{field}_gold.csv"

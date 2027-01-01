@@ -22,7 +22,17 @@ class ClusterExplorer:
 
     def __init__(self):
         static_data = WEB_ROOT / "data" / "fields.json"
-        if not static_data.is_file():
+        try:
+            with static_data.open(encoding="utf-8") as data_file:
+                metadata = json.load(data_file)
+                schema_version = (
+                    metadata.get("schema_version")
+                    if isinstance(metadata, dict)
+                    else None
+                )
+        except (OSError, json.JSONDecodeError):
+            schema_version = None
+        if schema_version != 1:
             if __package__:
                 from .build_static import build
             else:

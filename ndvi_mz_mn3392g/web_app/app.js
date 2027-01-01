@@ -66,8 +66,10 @@ async function loadField() {
     let result;
     if (staticModelData === null) {
       const response = await fetch(new URL("data/fields.json", document.baseURI));
-      if (response.ok) staticModelData = await response.json();
-      else staticModelData = false;
+      if (response.ok) {
+        const data = await response.json();
+        staticModelData = data.schema_version === 1 ? data : false;
+      } else staticModelData = false;
     }
     if (staticModelData) {
       result = staticModelData[field]?.[algorithm]?.[model];
