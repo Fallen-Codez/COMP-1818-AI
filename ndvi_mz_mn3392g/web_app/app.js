@@ -10,6 +10,7 @@ let fieldData = null;
 let prediction = null;
 let requestNumber = 0;
 let toastTimer;
+let staticModelData = null;
 
 function progressKey() {
   return `fieldnotes:${fieldSelect.value}:${modelSelect.value}`;
@@ -60,9 +61,20 @@ async function loadField() {
   document.querySelector("#pixel-count").textContent = "Loading pixels…";
   document.querySelector("#zone-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
   try {
-    const response = await fetch(`/api/field?field=${encodeURIComponent(field)}&model=${encodeURIComponent(model)}`);
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Unable to load field data.");
+    let result;
+    if (staticModelData === null) {
+      const response = await fetch(new URL("data/fields.json", document.baseURI));
+      if (response.ok) staticModelData = await response.json();
+      else staticModelData = false;
+    }
+    if (staticModelData) {
+      result = staticModelData[field]?.[model];
+      if (!result) throw new Error("Static model data is missing this field or model.");
+    } else {
+      const response = await fetch(`/api/field?field=${encodeURIComponent(field)}&model=${encodeURIComponent(model)}`);
+      result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Unable to load field data.");
+    }
     if (current !== requestNumber) return;
     fieldData = result;
     renderField();
@@ -190,13 +202,30 @@ async function predict() {
   drawChart();
   const current = ++requestNumber;
   try {
-    const response = await fetch("/api/predict", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ field: fieldData.field, model: fieldData.model, ndvi, ndmi })
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Prediction failed.");
+    let result;
+    if (staticModelData) {
+      const values = [ndvi, ndmi];
+      const scaled = values.map((value, index) =>
+        (value - fieldData.scaler.mean[index]) / fieldData.scaler.scale[index]
+      );
+      const distances = fieldData.centers.map(center =>
+        center.reduce((sum, coordinate, index) => sum + (coordinate - scaled[index]) ** 2, 0)
+      );
+      const cluster = distances.indexOf(Math.min(...distances));
+      result = {
+        cluster,
+        profile: fieldData.clusters.find(item => item.id === cluster)
+      };
+      if (!result.profile) throw new Error("The trained model returned an unknown cluster.");
+    } else {
+      const response = await fetch("/api/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ field: fieldData.field, model: fieldData.model, ndvi, ndmi })
+      });
+      result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Prediction failed.");
+    }
     if (current !== requestNumber) return;
     prediction.cluster = result.cluster;
     const index = fieldData.clusters.findIndex(cluster => cluster.id === result.cluster);

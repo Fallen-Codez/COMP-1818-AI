@@ -10,11 +10,27 @@ from ndvi_mz_mn3392g.web_app.server import (
     create_handler,
     parse_features,
 )
+from ndvi_mz_mn3392g.web_app.build_static import build_field_data
 
 
 class ThresholdModel:
+    n_clusters = 2
+    cluster_centers_ = [[0.2, -0.1], [0.8, 0.2]]
+
     def predict(self, values):
         return [int(row[0] >= 0.5) for row in values]
+
+
+class ThresholdScaler:
+    mean_ = [0.5, 0]
+    scale_ = [0.25, 0.5]
+
+    def transform(self, values):
+        return [
+            [(row[0] - self.mean_[0]) / self.scale_[0],
+             (row[1] - self.mean_[1]) / self.scale_[1]]
+            for row in values
+        ]
 
 
 class ClusterExplorerTests(unittest.TestCase):
@@ -56,6 +72,24 @@ class ClusterExplorerTests(unittest.TestCase):
     def test_feature_payload_must_be_an_object(self):
         with self.assertRaises(ValueError):
             parse_features([])
+
+    def test_static_export_preserves_trained_centers_and_scaler(self):
+        rows = [
+            {"ndvi": 0.2, "ndmi": -0.1},
+            {"ndvi": 0.8, "ndmi": 0.2},
+        ]
+        data = build_field_data(
+            rows,
+            {"model": ThresholdModel(), "scaler": ThresholdScaler()},
+            "oat_107",
+            "tuned",
+        )
+
+        self.assertEqual(data["pixels"], 2)
+        self.assertEqual([cluster["count"] for cluster in data["clusters"]], [1, 1])
+        self.assertEqual(data["points"][1]["cluster"], 1)
+        self.assertEqual(data["centers"], ThresholdModel.cluster_centers_)
+        self.assertEqual(data["scaler"]["mean"], ThresholdScaler.mean_)
 
 
 class ExplorerHttpTests(unittest.TestCase):

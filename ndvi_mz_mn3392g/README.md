@@ -25,3 +25,6 @@ Then open [http://127.0.0.1:8000](http://127.0.0.1:8000). Choose a field and
 baseline or tuned model, explore the NDVI/NDMI scatter plot, click a sample or
 adjust the sliders, and discover each cluster to earn points. Use
 `python web_app/server.py --host 0.0.0.0 --port 8000` to choose a host and port.
+
+The [GitHub Pages workflow](../.github/workflows/pages.yml) exports the
+included trained models as static prediction data for hosted deployments.

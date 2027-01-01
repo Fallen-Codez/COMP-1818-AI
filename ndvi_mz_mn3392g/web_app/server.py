@@ -171,6 +171,16 @@ def create_handler(explorer):
                     self._json(400, {"error": str(exc)})
                 return
 
+            if parsed.path == "/data/fields.json":
+                path = WEB_ROOT / "data" / "fields.json"
+                if path.is_file():
+                    self._send(
+                        200, path.read_bytes(), "application/json; charset=utf-8"
+                    )
+                else:
+                    self._json(404, {"error": "Static field data has not been built."})
+                return
+
             asset = "index.html" if parsed.path == "/" else parsed.path.lstrip("/")
             if asset not in {"index.html", "app.js", "styles.css"}:
                 self._json(404, {"error": "Not found."})
