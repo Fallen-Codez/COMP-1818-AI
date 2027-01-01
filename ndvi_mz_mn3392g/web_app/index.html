@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6ef">
+  <meta name="description" content="Explore real crop management zones with the trained NDVI and NDMI clustering models.">
+  <title>Fieldnotes — Crop Cluster Explorer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="wordmark" href="/" aria-label="Fieldnotes home">
+        <span class="logo-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>fieldnotes<span class="wordmark-dot">.</span></span>
+      </a>
+      <div class="topbar-right">
+        <span class="live-status"><span class="live-dot"></span>MODEL ONLINE</span>
+        <a class="about-link" href="https://github.com/Fallen-Codez/COMP-1818-AI" target="_blank" rel="noreferrer">Project ↗</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div class="intro-copy">
+          <p class="eyebrow"><span>✳</span> YOUR FIELD, DECODED</p>
+          <h1>Get to know<br>your <span>clusters.</span></h1>
+          <p class="intro-subtitle">Every pixel tells a story. Explore crop health, try the model, and find every zone.</p>
+        </div>
+        <div class="streak-card">
+          <span class="streak-spark" aria-hidden="true">✳</span>
+          <div><span class="streak-caption">EXPLORER SCORE</span><strong id="score">0</strong><span class="streak-unit">XP</span></div>
+          <span class="streak-note">Your field journal</span>
+        </div>
+      </section>
+
+      <section class="toolbar" aria-label="Explore settings">
+        <div class="control-group">
+          <label for="field-select">STUDY FIELD</label>
+          <select id="field-select">
+            <option value="oat_107">Field 107 <span>·</span> 143 pixels</option>
+            <option value="oat_176">Field 176 <span>·</span> 296 pixels</option>
+          </select>
+        </div>
+        <div class="toolbar-divider"></div>
+        <div class="control-group">
+          <label for="model-select">CLUSTER MODEL</label>
+          <select id="model-select">
+            <option value="tuned">Tuned <span>·</span> 3 zones</option>
+            <option value="baseline">Baseline <span>·</span> 4 zones</option>
+          </select>
+        </div>
+        <div class="toolbar-spacer"></div>
+        <button id="surprise-btn" class="surprise-button" type="button"><span aria-hidden="true">✦</span> Surprise me</button>
+      </section>
+
+      <section class="main-grid">
+        <article class="card chart-card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">THE BIG PICTURE</p>
+              <h2>Field map</h2>
+            </div>
+            <div id="pixel-count" class="data-tag">Loading pixels…</div>
+          </div>
+          <p class="chart-caption">Each dot is a real Sentinel-2 pixel. Click one to explore its zone.</p>
+          <div class="chart-wrap">
+            <canvas id="scatter" aria-label="Scatter plot of field pixels by NDVI and NDMI" role="img"></canvas>
+            <div id="chart-empty" class="chart-empty" hidden>Field pixels will appear here.</div>
+          </div>
+          <div class="axis-labels"><span>← LOWER NDVI</span><span>VEGETATION VIGOUR →</span></div>
+          <div id="legend" class="legend" aria-label="Cluster legend"></div>
+        </article>
+
+        <article class="card playground-card">
+          <div class="card-heading playground-heading">
+            <div>
+              <p class="eyebrow">THE PLAYGROUND</p>
+              <h2>Try a pixel</h2>
+            </div>
+            <span class="spark-icon" aria-hidden="true">✳</span>
+          </div>
+          <p class="playground-copy">Move the sliders or tap a dot. The model will sort your pixel into a zone.</p>
+          <div class="slider-control">
+            <div class="slider-label"><label for="ndvi">NDVI <span>VEGETATION</span></label><output id="ndvi-value" for="ndvi">0.68</output></div>
+            <input id="ndvi" type="range" min="-0.2" max="1" step="0.01" value="0.68">
+            <div class="range-labels"><span>-0.20</span><span>+1.00</span></div>
+          </div>
+          <div class="slider-control">
+            <div class="slider-label"><label for="ndmi">NDMI <span>MOISTURE</span></label><output id="ndmi-value" for="ndmi">0.10</output></div>
+            <input id="ndmi" type="range" min="-0.3" max="0.5" step="0.01" value="0.10">
+            <div class="range-labels"><span>-0.30</span><span>+0.50</span></div>
+          </div>
+          <div id="prediction" class="prediction-box" aria-live="polite">
+            <span class="prediction-marker"></span>
+            <div><span class="prediction-label">MODEL PREDICTION</span><strong id="prediction-name">Finding your zone…</strong><span id="prediction-detail" class="prediction-detail">A real K-means model is on the case.</span></div>
+            <span id="prediction-badge" class="prediction-badge">··</span>
+          </div>
+          <div class="playground-foot"><span><span class="live-dot"></span> Predicting with the trained model</span><span>Every new zone earns XP</span></div>
+        </article>
+      </section>
+
+      <section class="lower-grid">
+        <article class="card zones-card">
+          <div class="card-heading zones-heading">
+            <div><p class="eyebrow">YOUR DISCOVERIES</p><h2>Zone journal <span id="discovery-count" class="count-pill">0 / 3 found</span></h2></div>
+          </div>
+          <div id="zone-list" class="zone-list"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+          <div class="journal-footer"><span id="badge">🌱 &nbsp;New explorer</span><span>Discover every zone to level up</span></div>
+        </article>
+        <aside class="side-stack">
+          <article class="card field-note">
+            <span class="note-icon" aria-hidden="true">✎</span>
+            <p class="eyebrow">FIELD NOTES</p>
+            <p>Clusters group pixels with similar vegetation <em>and</em> moisture. Try a high NDVI with a low NDMI — the model might surprise you.</p>
+          </article>
+          <article class="card method-card">
+            <div><span class="method-icon">◉</span><strong>Backed by real science</strong></div>
+            <p>Sentinel-2 · 10 m pixels<br>NDVI + NDMI · K-means</p>
+            <a href="https://github.com/Fallen-Codez/COMP-1818-AI/tree/main/ndvi_mz_mn3392g" target="_blank" rel="noreferrer">Explore the methodology <span>↗</span></a>
+          </article>
+        </aside>
+      </section>
+    </main>
+    <footer><span>Made for curious minds &amp; healthier fields.</span><span>FIELDNOTES <span class="wordmark-dot">✳</span> 2024</span></footer>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+</body>
+</html>
