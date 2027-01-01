@@ -42,6 +42,7 @@ htmlcov/
 .nox/
 .coverage
 .coverage.*
+ndvi_mz_mn3392g/web_app/data/fields.json
 .cache
 nosetests.xml
 coverage.xml

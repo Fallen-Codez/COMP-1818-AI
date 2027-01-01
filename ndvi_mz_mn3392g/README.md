@@ -21,9 +21,11 @@ python -m pip install -r requirements.txt
 python web_app/server.py
 ```
 
-Then open [http://127.0.0.1:8000](http://127.0.0.1:8000). Choose a field and
-baseline or tuned model, explore the NDVI/NDMI scatter plot, click a sample or
-adjust the sliders, and discover each cluster to earn points. Use
+Then open [http://127.0.0.1:8000](http://127.0.0.1:8000). Choose a field,
+K-means, Fuzzy C-means, or GMM, then compare the actual baseline and tuned
+pixel maps side by side. For K-means, click a sample or adjust the sliders to
+test the trained model and discover each cluster. Fuzzy C-means and GMM show
+their saved assignments for comparison. Use
 `python web_app/server.py --host 0.0.0.0 --port 8000` to choose a host and port.
 
 The [GitHub Pages workflow](../.github/workflows/pages.yml) exports the

@@ -1,5 +1,6 @@
 const palette = ["#527a56", "#d59a51", "#8583b8", "#59a4a0", "#bd7792", "#beae58"];
 const fieldSelect = document.querySelector("#field-select");
+const algorithmSelect = document.querySelector("#algorithm-select");
 const modelSelect = document.querySelector("#model-select");
 const ndviInput = document.querySelector("#ndvi");
 const ndmiInput = document.querySelector("#ndmi");
@@ -13,7 +14,7 @@ let toastTimer;
 let staticModelData = null;
 
 function progressKey() {
-  return `fieldnotes:${fieldSelect.value}:${modelSelect.value}`;
+  return `fieldnotes:${fieldSelect.value}:${algorithmSelect.value}:${modelSelect.value}`;
 }
 
 function loadProgress() {
@@ -57,6 +58,7 @@ function setInputs(ndvi, ndmi) {
 async function loadField() {
   const current = ++requestNumber;
   const field = fieldSelect.value;
+  const algorithm = algorithmSelect.value;
   const model = modelSelect.value;
   document.querySelector("#pixel-count").textContent = "Loading pixels…";
   document.querySelector("#zone-list").innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
@@ -64,13 +66,18 @@ async function loadField() {
     let result;
     if (staticModelData === null) {
       const response = await fetch(new URL("data/fields.json", document.baseURI));
-      if (response.ok) staticModelData = await response.json();
-      else staticModelData = false;
+      if (response.ok) {
+        const data = await response.json();
+        staticModelData = data.schema_version === 1 ? data : false;
+      } else staticModelData = false;
     }
     if (staticModelData) {
-      result = staticModelData[field]?.[model];
+      result = staticModelData[field]?.[algorithm]?.[model];
       if (!result) throw new Error("Static model data is missing this field or model.");
     } else {
+      if (algorithm !== "kmeans") {
+        throw new Error("Build static model data to explore Fuzzy C-means and GMM.");
+      }
       const response = await fetch(`/api/field?field=${encodeURIComponent(field)}&model=${encodeURIComponent(model)}`);
       result = await response.json();
       if (!response.ok) throw new Error(result.error || "Unable to load field data.");
@@ -78,6 +85,7 @@ async function loadField() {
     if (current !== requestNumber) return;
     fieldData = result;
     renderField();
+    renderComparison();
     saveProgress(loadProgress());
     predict();
   } catch (error) {
@@ -95,6 +103,13 @@ function escapeHtml(text) {
 
 function renderField() {
   if (!fieldData) return;
+  const canPredict = algorithmSelect.value === "kmeans";
+  document.querySelector(".playground-copy").textContent = canPredict
+    ? "Try a new pixel with the trained K-means model, or compare its baseline and tuned clusters."
+    : "Explore the saved cluster maps for this model. Switch to K-means to test new pixel values.";
+  document.querySelector("#prediction-status").innerHTML = canPredict
+    ? '<span class="live-dot"></span> Predicting with the trained K-means model'
+    : "Showing real saved model assignments";
   document.querySelector("#pixel-count").textContent = `${fieldData.pixels} pixels · 10 m resolution`;
   const legend = document.querySelector("#legend");
   legend.innerHTML = fieldData.clusters.map((cluster, index) =>
@@ -137,31 +152,31 @@ function drawChart() {
   for (let tick = -0.2; tick <= 0.5001; tick += 0.2) {
     const value = Number(tick.toFixed(1));
     const y = yPos(value);
-    context.strokeStyle = "#eef0e8";
+    context.strokeStyle = "#23364b";
     context.lineWidth = 1;
     context.beginPath();
     context.moveTo(pad.left, y);
     context.lineTo(width - pad.right, y);
     context.stroke();
-    context.fillStyle = "#9ba198";
+    context.fillStyle = "#8fa4bb";
     context.fillText(value.toFixed(1), pad.left - 8, y);
   }
   context.textAlign = "center";
   context.textBaseline = "top";
   for (let tick = 0; tick <= 1.0001; tick += 0.2) {
     const x = xPos(tick);
-    context.strokeStyle = "#f0f1eb";
+    context.strokeStyle = "#1b2d42";
     context.beginPath();
     context.moveTo(x, pad.top);
     context.lineTo(x, height - pad.bottom);
     context.stroke();
-    context.fillStyle = "#9ba198";
+    context.fillStyle = "#8fa4bb";
     context.fillText(tick.toFixed(1), x, height - pad.bottom + 8);
   }
   context.save();
   context.translate(10, pad.top + plotHeight / 2);
   context.rotate(-Math.PI / 2);
-  context.fillStyle = "#9ba198";
+  context.fillStyle = "#8fa4bb";
   context.textAlign = "center";
   context.font = '8px "DM Mono", monospace';
   context.fillText("NDMI", 0, 0);
@@ -192,6 +207,91 @@ function drawChart() {
   }
 }
 
+function renderComparison() {
+  const field = fieldSelect.value;
+  const algorithm = algorithmSelect.value;
+  let baseline = staticModelData?.[field]?.[algorithm]?.baseline;
+  let tuned = staticModelData?.[field]?.[algorithm]?.tuned;
+
+  if (!baseline || !tuned) {
+    if (algorithm !== "kmeans") return;
+    Promise.all(["baseline", "tuned"].map(async stage => {
+      const response = await fetch(`/api/field?field=${encodeURIComponent(field)}&model=${stage}`);
+      if (!response.ok) throw new Error("Unable to load baseline comparison.");
+      return response.json();
+    })).then(([before, after]) => {
+      if (field !== fieldSelect.value || algorithm !== algorithmSelect.value) return;
+      drawSpatialMap("before-map", before);
+      drawSpatialMap("after-map", after);
+      updateComparisonLabels(before, after);
+    }).catch(error => {
+      document.querySelector("#comparison-caption").textContent = error.message;
+    });
+    return;
+  }
+
+  drawSpatialMap("before-map", baseline);
+  drawSpatialMap("after-map", tuned);
+  updateComparisonLabels(baseline, tuned);
+}
+
+function updateComparisonLabels(before, after) {
+  document.querySelector("#before-zones").textContent = `${before.clusters.length} zones · ${before.pixels} pixels`;
+  document.querySelector("#after-zones").textContent = `${after.clusters.length} zones · ${after.pixels} pixels`;
+  const name = { kmeans: "K-means", fcm: "Fuzzy C-means", gmm: "Gaussian mixture" }[algorithmSelect.value];
+  document.querySelector("#comparison-caption").textContent =
+    `${name} assignments for the same field pixels. Zone colors identify clusters within each view.`;
+}
+
+function drawSpatialMap(canvasId, data) {
+  const mapCanvas = document.querySelector(`#${canvasId}`);
+  const mapContext = mapCanvas.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const width = mapCanvas.clientWidth;
+  const height = mapCanvas.clientHeight;
+  if (!width || !height || !data.points.length) return;
+  mapCanvas.width = Math.round(width * dpr);
+  mapCanvas.height = Math.round(height * dpr);
+  mapContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+  mapContext.clearRect(0, 0, width, height);
+  mapContext.fillStyle = "rgba(6, 15, 28, .5)";
+  mapContext.fillRect(0, 0, width, height);
+
+  const rows = data.points.map(point => point.row);
+  const cols = data.points.map(point => point.col);
+  const minRow = Math.min(...rows), maxRow = Math.max(...rows);
+  const minCol = Math.min(...cols), maxCol = Math.max(...cols);
+  const padding = 12;
+  const cell = Math.max(1, Math.min(
+    (width - padding * 2) / (maxCol - minCol + 1),
+    (height - padding * 2) / (maxRow - minRow + 1)
+  ));
+  const mapWidth = (maxCol - minCol + 1) * cell;
+  const mapHeight = (maxRow - minRow + 1) * cell;
+  const left = (width - mapWidth) / 2;
+  const top = (height - mapHeight) / 2;
+  for (const point of data.points) {
+    const color = palette[point.cluster % palette.length];
+    mapContext.fillStyle = color;
+    mapContext.fillRect(
+      left + (point.col - minCol) * cell,
+      top + (point.row - minRow) * cell,
+      Math.max(1, cell - 0.6),
+      Math.max(1, cell - 0.6)
+    );
+  }
+}
+
+function predictNearest(predictor, values) {
+  const scaled = values.map((value, index) =>
+    (value - predictor.scaler.mean[index]) / predictor.scaler.scale[index]
+  );
+  const distances = predictor.centers.map(center =>
+    center.reduce((sum, coordinate, index) => sum + (coordinate - scaled[index]) ** 2, 0)
+  );
+  return distances.indexOf(Math.min(...distances));
+}
+
 async function predict() {
   if (!fieldData) return;
   const ndvi = Number(ndviInput.value);
@@ -200,18 +300,23 @@ async function predict() {
   updateSlider(ndmiInput, "#ndmi-value");
   prediction = { ndvi, ndmi, cluster: null };
   drawChart();
+  if (staticModelData && fieldData.prediction.kind === "comparison-only") {
+    prediction = null;
+    drawChart();
+    document.querySelector("#prediction-name").textContent = "Map comparison";
+    document.querySelector("#prediction-name").style.color = "var(--green)";
+    document.querySelector("#prediction-detail").textContent =
+      "Showing saved model assignments; switch to K-means to classify a test pixel.";
+    document.querySelector("#prediction-badge").textContent = "MAP";
+    return;
+  }
   const current = ++requestNumber;
   try {
     let result;
     if (staticModelData) {
       const values = [ndvi, ndmi];
-      const scaled = values.map((value, index) =>
-        (value - fieldData.scaler.mean[index]) / fieldData.scaler.scale[index]
-      );
-      const distances = fieldData.centers.map(center =>
-        center.reduce((sum, coordinate, index) => sum + (coordinate - scaled[index]) ** 2, 0)
-      );
-      const cluster = distances.indexOf(Math.min(...distances));
+      const predictor = fieldData.prediction;
+      const cluster = predictNearest(predictor, values);
       result = {
         cluster,
         profile: fieldData.clusters.find(item => item.id === cluster)
@@ -264,6 +369,7 @@ function choosePoint(point) {
 ndviInput.addEventListener("input", () => { updateSlider(ndviInput, "#ndvi-value"); predict(); });
 ndmiInput.addEventListener("input", () => { updateSlider(ndmiInput, "#ndmi-value"); predict(); });
 fieldSelect.addEventListener("change", loadField);
+algorithmSelect.addEventListener("change", loadField);
 modelSelect.addEventListener("change", loadField);
 document.querySelector("#surprise-btn").addEventListener("click", () => {
   if (!fieldData?.points.length) return;
@@ -287,7 +393,60 @@ canvas.addEventListener("click", event => {
   }, { point: null, distance: Infinity });
   if (closest.point && closest.distance < 0.02) choosePoint(closest.point);
 });
-window.addEventListener("resize", drawChart);
+window.addEventListener("resize", () => { drawChart(); renderComparison(); });
 updateSlider(ndviInput, "#ndvi-value");
 updateSlider(ndmiInput, "#ndmi-value");
 loadField();
+
+const starCanvas = document.querySelector("#starfield");
+const starContext = starCanvas.getContext("2d");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let stars = [];
+let pointer = { x: 0.5, y: 0.5 };
+let starAnimationStarted = false;
+
+function resizeStarfield() {
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  starCanvas.width = Math.round(window.innerWidth * ratio);
+  starCanvas.height = Math.round(window.innerHeight * ratio);
+  starContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+  stars = Array.from({ length: Math.max(55, Math.floor(window.innerWidth / 8)) }, () => ({
+    x: Math.random() * window.innerWidth,
+    y: Math.random() * window.innerHeight,
+    radius: Math.random() * 1.25 + 0.3,
+    phase: Math.random() * Math.PI * 2,
+    speed: Math.random() * 0.0012 + 0.0003,
+    depth: Math.random() * 0.7 + 0.3,
+    mint: Math.random() > 0.8
+  }));
+  if (reducedMotion) drawStarfield(0);
+  else if (!starAnimationStarted) {
+    starAnimationStarted = true;
+    window.requestAnimationFrame(drawStarfield);
+  }
+}
+
+function drawStarfield(time) {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  starContext.clearRect(0, 0, width, height);
+  for (const star of stars) {
+    const drift = reducedMotion ? 0 : Math.sin(time * star.speed + star.phase) * 2;
+    const parallaxX = reducedMotion ? 0 : (pointer.x - 0.5) * star.depth * 14;
+    const parallaxY = reducedMotion ? 0 : (pointer.y - 0.5) * star.depth * 10;
+    const alpha = 0.35 + (reducedMotion ? 0 : (Math.sin(time * star.speed + star.phase) + 1) * 0.3);
+    starContext.beginPath();
+    starContext.arc(star.x + parallaxX, star.y + drift + parallaxY, star.radius, 0, Math.PI * 2);
+    starContext.fillStyle = star.mint
+      ? `rgba(131, 232, 200, ${alpha})`
+      : `rgba(211, 229, 255, ${alpha})`;
+    starContext.fill();
+  }
+  if (!reducedMotion) window.requestAnimationFrame(drawStarfield);
+}
+
+window.addEventListener("pointermove", event => {
+  pointer = { x: event.clientX / window.innerWidth, y: event.clientY / window.innerHeight };
+});
+window.addEventListener("resize", resizeStarfield);
+resizeStarfield();

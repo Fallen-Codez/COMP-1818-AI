@@ -3,19 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f6ef">
+  <meta name="theme-color" content="#071526">
   <meta name="description" content="Explore real crop management zones with the trained NDVI and NDMI clustering models.">
   <title>Fieldnotes — Crop Cluster Explorer</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
 <body>
+  <canvas id="starfield" aria-hidden="true"></canvas>
   <div class="app-shell">
     <header class="topbar">
-      <a class="wordmark" href="/" aria-label="Fieldnotes home">
+      <a class="wordmark" href="index.html" aria-label="Fieldnotes home">
         <span class="logo-mark" aria-hidden="true"><span></span><span></span><span></span></span>
         <span>fieldnotes<span class="wordmark-dot">.</span></span>
       </a>
@@ -30,7 +29,7 @@
         <div class="intro-copy">
           <p class="eyebrow"><span>✳</span> YOUR FIELD, DECODED</p>
           <h1>Get to know<br>your <span>clusters.</span></h1>
-          <p class="intro-subtitle">Every pixel tells a story. Explore crop health, try the model, and find every zone.</p>
+          <p class="intro-subtitle">Explore how different models divide your field into vegetation and moisture zones.</p>
         </div>
         <div class="streak-card">
           <span class="streak-spark" aria-hidden="true">✳</span>
@@ -43,16 +42,25 @@
         <div class="control-group">
           <label for="field-select">STUDY FIELD</label>
           <select id="field-select">
-            <option value="oat_107">Field 107 <span>·</span> 143 pixels</option>
-            <option value="oat_176">Field 176 <span>·</span> 296 pixels</option>
+            <option value="oat_107">Field 107 · 143 pixels</option>
+            <option value="oat_176">Field 176 · 296 pixels</option>
           </select>
         </div>
         <div class="toolbar-divider"></div>
         <div class="control-group">
-          <label for="model-select">CLUSTER MODEL</label>
+          <label for="algorithm-select">CLUSTER MODEL</label>
+          <select id="algorithm-select">
+            <option value="kmeans">K-means</option>
+            <option value="fcm">Fuzzy C-means</option>
+            <option value="gmm">Gaussian mixture</option>
+          </select>
+        </div>
+        <div class="toolbar-divider"></div>
+        <div class="control-group">
+          <label for="model-select">MODEL VERSION</label>
           <select id="model-select">
-            <option value="tuned">Tuned <span>·</span> 3 zones</option>
-            <option value="baseline">Baseline <span>·</span> 4 zones</option>
+            <option value="tuned">Tuned · 3 zones</option>
+            <option value="baseline">Baseline · 4 zones</option>
           </select>
         </div>
         <div class="toolbar-spacer"></div>
@@ -85,7 +93,7 @@
             </div>
             <span class="spark-icon" aria-hidden="true">✳</span>
           </div>
-          <p class="playground-copy">Move the sliders or tap a dot. The model will sort your pixel into a zone.</p>
+          <p class="playground-copy">Try a new pixel with the trained K-means model, or compare saved Fuzzy C-means and GMM zones.</p>
           <div class="slider-control">
             <div class="slider-label"><label for="ndvi">NDVI <span>VEGETATION</span></label><output id="ndvi-value" for="ndvi">0.68</output></div>
             <input id="ndvi" type="range" min="-0.2" max="1" step="0.01" value="0.68">
@@ -101,8 +109,28 @@
             <div><span class="prediction-label">MODEL PREDICTION</span><strong id="prediction-name">Finding your zone…</strong><span id="prediction-detail" class="prediction-detail">A real K-means model is on the case.</span></div>
             <span id="prediction-badge" class="prediction-badge">··</span>
           </div>
-          <div class="playground-foot"><span><span class="live-dot"></span> Predicting with the trained model</span><span>Every new zone earns XP</span></div>
+          <div class="playground-foot"><span id="prediction-status"><span class="live-dot"></span> Predicting with the trained K-means model</span><span>Every new zone earns XP</span></div>
         </article>
+      </section>
+
+      <section class="card compare-card">
+        <div class="card-heading">
+          <div><p class="eyebrow">REAL PIXEL ASSIGNMENTS</p><h2>Before &amp; after</h2></div>
+          <div class="compare-key"><span><i class="key-before"></i>Baseline</span><span><i class="key-after"></i>Tuned</span></div>
+        </div>
+        <p class="chart-caption">The same field, clustered before and after tuning. Every square is a real 10 m pixel.</p>
+        <div class="comparison-maps">
+          <div class="map-panel">
+            <div class="map-title"><span>BEFORE · BASELINE</span><strong id="before-zones">4 zones</strong></div>
+            <canvas id="before-map" class="spatial-map" aria-label="Baseline spatial cluster map" role="img"></canvas>
+          </div>
+          <div class="compare-arrow" aria-hidden="true">→</div>
+          <div class="map-panel">
+            <div class="map-title"><span>AFTER · TUNED</span><strong id="after-zones">3 zones</strong></div>
+            <canvas id="after-map" class="spatial-map" aria-label="Tuned spatial cluster map" role="img"></canvas>
+          </div>
+        </div>
+        <p id="comparison-caption" class="comparison-caption">Switch the model above to compare its actual zone assignments.</p>
       </section>
 
       <section class="lower-grid">
@@ -121,13 +149,12 @@
           </article>
           <article class="card method-card">
             <div><span class="method-icon">◉</span><strong>Backed by real science</strong></div>
-            <p>Sentinel-2 · 10 m pixels<br>NDVI + NDMI · K-means</p>
+            <p>Sentinel-2 · 10 m pixels<br>NDVI + NDMI · K-means · Fuzzy C-means · GMM</p>
             <a href="https://github.com/Fallen-Codez/COMP-1818-AI/tree/main/ndvi_mz_mn3392g" target="_blank" rel="noreferrer">Explore the methodology <span>↗</span></a>
           </article>
         </aside>
       </section>
     </main>
-    <footer><span>Made for curious minds &amp; healthier fields.</span><span>FIELDNOTES <span class="wordmark-dot">✳</span> 2024</span></footer>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
 </body>
